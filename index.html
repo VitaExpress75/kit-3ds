@@ -51,8 +51,7 @@ async function decrypt(raw,b){const key=await crypto.subtle.importKey("raw",raw,
   const z=await crypto.subtle.decrypt({name:"AES-GCM",iv:b.iv},key,b.ct);
   const txt=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();return JSON.parse(txt)}
 function saved(salt){try{const s=JSON.parse(localStorage.getItem(STORE)||"null");if(s&&s.salt===hex(salt)&&s.until>Date.now())return Uint8Array.from(s.key.match(/../g).map(h=>parseInt(h,16)))}catch(e){}return null}
-function save(salt,raw){try{localStorage.setItem(STORE,JSON.stringify({salt:hex(salt),key:hex(raw),until:Date.now()+8*3600e3}))}catch(e){}}
-function forget(){try{localStorage.removeItem(STORE)}catch(e){}location.reload()}
+function save(salt,raw){try{localStorage.setItem(STORE,JSON.stringify({salt:hex(salt),key:hex(raw),until:Date.now()+15*60e3}))}catch(e){}}
 
 function show(d){
   const tot=d.l.reduce((s,l)=>s+(+l[3]||0),0);
@@ -60,13 +59,12 @@ function show(d){
     <div>Usage</div><div>${esc(d.u||"—")}</div><div>Articles</div><div>${esc(d.a||"—")}</div><div>Étiquette du</div><div>${esc(d.t)}</div></div></div>
   <div class="card"><p class="muted" style="margin:0 0 4px">${d.l.length} ligne(s) — ${tot} pièce(s)</p>
   ${d.l.map(l=>`<div class="ln"><div><div class="ref">${esc(l[0])}</div>${l[1]?`<div><b>${esc(l[1])}</b></div>`:""}${l[2]?`<div class="uid">UID : ${esc(l[2])}</div>`:""}</div><div class="qty">× ${esc(l[3])}</div></div>`).join("")||'<p class="muted">Kit vide.</p>'}</div>
-  <div class="note">Contenu enregistré au moment de l'impression de l'étiquette (${esc(d.t)}). Si le kit a été modifié depuis, l'étiquette doit être réimprimée.</div>
-  <p style="text-align:center;margin-top:14px"><button class="lk" onclick="forget()">Oublier le mot de passe sur ce téléphone</button></p>`;
+  <div class="note">Contenu enregistré au moment de l'impression de l'étiquette (${esc(d.t)}). Si le kit a été modifié depuis, l'étiquette doit être réimprimée.</div>`;
 }
 function login(b,err){
   W.innerHTML=`<div class="card"><h1>${esc(kidHint||"Contenu du kit")}</h1><p class="muted">Contenu protégé : saisissez le mot de passe.</p>
   <form id="f"><input type="password" id="p" placeholder="Mot de passe" autocomplete="current-password" autofocus>
-  <label class="ck"><input type="checkbox" id="r" checked style="width:18px;height:18px;margin:0"> Mémoriser 8 h sur ce téléphone</label>
+  <label class="ck"><input type="checkbox" id="r" checked style="width:18px;height:18px;margin:0"> Rester connecté 15 min sur ce téléphone</label>
   <button class="btn" id="go" type="submit" style="margin-top:12px">Voir le contenu du kit</button><p class="err" id="e">${esc(err||"")}</p></form></div>`;
   document.getElementById("f").onsubmit=async ev=>{ev.preventDefault();const bt=document.getElementById("go"),e=document.getElementById("e");bt.disabled=true;e.textContent="";
     try{const raw=await deriveRaw(document.getElementById("p").value,b.salt,b.it);const d=await decrypt(raw,b);if(document.getElementById("r").checked)save(b.salt,raw);show(d)}
