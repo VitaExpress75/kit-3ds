@@ -60,7 +60,7 @@ function show(d){
   W.innerHTML=`<div class="card"><h1>${esc(d.k)}</h1><div class="grid" style="margin-top:8px">
     <div>Usage</div><div>${esc(d.u||"—")}</div><div>Type de kit</div><div>${esc(d.a||"—")}</div><div>Étiquette du</div><div>${esc(d.t)}</div></div></div>
   <div class="card"><p class="muted" style="margin:0 0 4px">${d.l.length} ligne(s) — ${tot} pièce(s)</p>
-  ${d.l.map(l=>`<div class="ln"><div><div class="ref">${esc(l[0])}</div>${l[1]?`<div><b>${esc(l[1])}</b></div>`:""}${l[2]?`<div class="uid">UID : ${esc(l[2])}</div>`:""}</div><div class="qty">× ${esc(l[3])}</div></div>`).join("")||'<p class="muted">Kit vide.</p>'}</div>
+  ${d.l.map(l=>`<div class="ln"><div><div class="ref">${esc(l[0])}</div>${l[1]?`<div><b>${esc(l[1])}</b></div>`:""}${l[2]?`<div class="uid">UDI : ${esc(l[2])}</div>`:""}</div><div class="qty">× ${esc(l[3])}</div></div>`).join("")||'<p class="muted">Kit vide.</p>'}</div>
   <div class="note">Contenu enregistré au moment de l'impression de l'étiquette (${esc(d.t)}). Si le kit a été modifié depuis, l'étiquette doit être réimprimée.</div>`;
 }
 function login(b,err){
