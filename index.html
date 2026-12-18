@@ -45,8 +45,12 @@ const STORE="km_qr_key";
 
 function b64u(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 const hex=u=>[...u].map(x=>x.toString(16).padStart(2,"0")).join("");
-function parse(){const h=location.hash.slice(1);if(!h)return null;const u=b64u(h);if(u[0]!==1)throw new Error("version");
+function parseBlob(h){const u=b64u(h);if(u[0]!==1)throw new Error("version");
   return{it:new DataView(u.buffer).getUint32(1),salt:u.slice(5,21),iv:u.slice(21,33),ct:u.slice(33)}}
+function parse(){const h=location.hash.slice(1);return h?parseBlob(h):null}
+async function fileId(kid){const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(kid.trim().toUpperCase()));return hex(new Uint8Array(h)).slice(0,24)}
+async function fetchKit(kid){const r=await fetch("data/"+(await fileId(kid))+".json?t="+Date.now(),{cache:"no-store"});
+  if(r.status===404)return null;if(!r.ok)throw new Error("http "+r.status);const j=await r.json();return parseBlob(j.b)}
 async function deriveRaw(pwd,salt,it){const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pwd),"PBKDF2",false,["deriveBits"]);
   return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:it},base,256))}
 async function decrypt(raw,b){const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
@@ -57,14 +61,15 @@ function save(salt,raw){try{localStorage.setItem(STORE,JSON.stringify({salt:hex(
 
 function show(d){
   const tot=d.l.reduce((s,l)=>s+(+l[3]||0),0);
-  W.innerHTML=`<div class="card"><h1>${esc(d.k)}</h1><div class="grid" style="margin-top:8px">
-    <div>Usage</div><div>${esc(d.u||"—")}</div><div>Type de kit</div><div>${esc(d.a||"—")}</div><div>Étiquette du</div><div>${esc(d.t)}</div></div></div>
+  const mN=String(d.k||"").match(/^(.*\S)\s+(\d{2}-\d+)$/);
+  W.innerHTML=`<div class="card"><h1>${esc(mN?mN[1]:d.k)}</h1>${mN?`<div style="font-size:34px;font-weight:800;line-height:1.1;margin:2px 0 4px">N° ${esc(mN[2])}</div>`:""}<div class="grid" style="margin-top:8px">
+    <div>N° du kit</div><div><b>${esc(d.k)}</b></div><div>Usage</div><div>${esc(d.u||"—")}</div><div>Type de kit</div><div>${esc(d.a||"—")}</div>${d.s?`<div>Statut</div><div>${esc(d.s)}${d.e?" — "+esc(d.e):""}</div>`:""}<div>${d.v===2?"Mis à jour le":"Étiquette du"}</div><div>${esc(d.t)}</div></div></div>
   <div class="card"><p class="muted" style="margin:0 0 4px">${d.l.length} ligne(s) — ${tot} pièce(s)</p>
   ${d.l.map(l=>`<div class="ln"><div><div class="ref">${esc(l[0])}</div>${l[1]?`<div><b>${esc(l[1])}</b></div>`:""}${l[2]?`<div class="uid">UDI : ${esc(l[2])}</div>`:""}</div><div class="qty">× ${esc(l[3])}</div></div>`).join("")||'<p class="muted">Kit vide.</p>'}</div>
-  <div class="note">Contenu enregistré au moment de l'impression de l'étiquette (${esc(d.t)}). Si le kit a été modifié depuis, l'étiquette doit être réimprimée.</div>`;
+  ${d.v===2?`<div class="note" style="background:#eef6ee;border-color:#cfe5cf;color:#24572a">Contenu à jour : dernière modification enregistrée dans KIT Manager le ${esc(d.t)}.</div>`:`<div class="note">Ancienne étiquette : contenu enregistré au moment de l'impression (${esc(d.t)}). Elle peut être actualisée dans KIT Manager.</div>`}`;
 }
 function login(b,err){
-  W.innerHTML=`<div class="card"><h1>${esc(kidHint||"Contenu du kit")}</h1><p class="muted">Contenu protégé : saisissez le mot de passe.</p>
+  W.innerHTML=`<div class="card"><h1>${esc(kidHint||"Contenu du kit")}</h1>${kidHint?`<p style="margin:0 0 6px">N° du kit : <b>${esc(kidHint)}</b></p>`:""}<p class="muted">Contenu protégé : saisissez le mot de passe.</p>
   <form id="f"><input type="password" id="p" placeholder="Mot de passe" autocomplete="current-password" autofocus>
   <label class="ck"><input type="checkbox" id="r" checked style="width:18px;height:18px;margin:0"> Rester connecté 15 min sur ce téléphone</label>
   <button class="btn" id="go" type="submit" style="margin-top:12px">Voir le contenu du kit</button><p class="err" id="e">${esc(err||"")}</p></form></div>`;
@@ -75,6 +80,11 @@ function login(b,err){
 (async()=>{
   if(!window.crypto||!crypto.subtle||typeof DecompressionStream==="undefined"){W.innerHTML='<div class="card"><h1>Navigateur non compatible</h1><p class="muted">Mettez à jour le navigateur du téléphone (Chrome, Safari récent).</p></div>';return}
   let b;try{b=parse()}catch(e){W.innerHTML='<div class="card"><h1>QR code illisible</h1><p class="muted">Le contenu de ce QR code est incomplet ou abîmé.</p></div>';return}
+  if(!b&&kidHint){
+    W.innerHTML=`<div class="card"><h1>${esc(kidHint)}</h1><p class="muted">Chargement du kit…</p></div>`;
+    try{b=await fetchKit(kidHint)}catch(e){W.innerHTML=`<div class="card"><h1>${esc(kidHint)}</h1><p class="muted">Impossible de joindre le site. Vérifiez la connexion internet du téléphone puis rechargez la page.</p></div>`;return}
+    if(!b){W.innerHTML=`<div class="card"><h1>${esc(kidHint)}</h1><p class="muted">Ce kit n'est pas encore publié sur le site. Patientez une à deux minutes après sa création ou sa modification, puis rechargez la page.</p></div>`;return}
+  }
   if(!b){W.innerHTML='<div class="card"><h1>KIT Manager</h1><p class="muted">Scannez le QR code d\'un kit avec l\'appareil photo du téléphone.</p></div>';return}
   const raw=saved(b.salt);
   if(raw){try{show(await decrypt(raw,b));return}catch(e){}}
